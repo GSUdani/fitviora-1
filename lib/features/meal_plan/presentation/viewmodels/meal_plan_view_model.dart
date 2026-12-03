@@ -375,6 +375,7 @@ class MealPlanViewModel extends ChangeNotifier {
       mealType: mealType,
       dietaryPreference: profile.foodPreference,
       healthConditions: profile.healthConditions,
+      allergies: profile.allergies,
     );
   }
 

@@ -8,19 +8,32 @@ class FoodComponentFilterService {
     required String mealType,
     required String dietaryPreference,
     required List<String> healthConditions,
+    List<String> allergies = const [],
   }) {
+    final diet = _normalize(dietaryPreference).replaceAll('-', '');
+    final normalizedAllergies = allergies.map(_normalize).toSet();
     return components.where((component) {
       if (!component.mealTypes.contains(mealType)) return false;
-      if (!_matchesDiet(component, dietaryPreference)) return false;
+      if (!_matchesDiet(component, diet)) return false;
+      if (_hasAllergyConflict(component, normalizedAllergies)) return false;
       if (!_matchesHealthConditions(component, healthConditions)) return false;
 
       return true;
     }).toList();
   }
 
-  bool _matchesDiet(FoodComponent component, String dietaryPreference) {
-    if (dietaryPreference.isEmpty || dietaryPreference == 'Any') return true;
-    return component.dietTags.contains(dietaryPreference);
+  bool _matchesDiet(FoodComponent component, String diet) {
+    return switch (diet) {
+      '' || 'any' || 'nonvegetarian' => true,
+      'pescatarian' => component.dietTags.any(
+        (tag) => const {
+          'pescatarian',
+          'vegetarian',
+          'vegan',
+        }.contains(_normalize(tag)),
+      ),
+      _ => component.dietTags.any((tag) => _normalize(tag) == diet),
+    };
   }
 
   bool _matchesGoal(FoodComponent component, String goal) {
@@ -46,9 +59,10 @@ class FoodComponentFilterService {
     return true;
   }
 
-  bool _hasAllergyConflict(FoodComponent component, List<String> allergies) {
-    final normalizedAllergies = allergies.map(_normalize).toSet();
-
+  bool _hasAllergyConflict(
+    FoodComponent component,
+    Set<String> normalizedAllergies,
+  ) {
     return component.allergenTags.any(
       (allergen) => normalizedAllergies.contains(_normalize(allergen)),
     );
