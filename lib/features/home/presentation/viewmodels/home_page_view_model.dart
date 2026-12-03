@@ -290,10 +290,16 @@ class HomePageViewModel extends ChangeNotifier {
     );
 
     final goal = _stringValue(data['goal'], fallback: 'Maintenance');
+    final maintenanceStartWeightValue = data['maintaincestartweigh'];
+
+    final double? maintenanceStartWeightKg =
+    maintenanceStartWeightValue == null
+        ? null
+        : _toDouble(maintenanceStartWeightValue);
 
     dailyCalorieGoal = _calculateDailyCalorieGoal(
       weightKg: weightKg,
-      maintenanceStartWeightKg: _toDouble(data['maintaincestartweigh']),
+      maintenanceStartWeightKg:maintenanceStartWeightKg,
       heightCm: heightCm,
       age: age,
       gender: gender,
@@ -372,7 +378,7 @@ class HomePageViewModel extends ChangeNotifier {
 
   int _calculateDailyCalorieGoal({
     required double weightKg,
-    required double maintenanceStartWeightKg,
+    required double? maintenanceStartWeightKg,
     required double heightCm,
     required int age,
     required String gender,
@@ -436,6 +442,7 @@ class HomePageViewModel extends ChangeNotifier {
     } else if ((normalizedGoal == 'maintenance' ||
         normalizedGoal == 'maintain' ||
         normalizedGoal == 'maintenance plan') &&
+        maintenanceStartWeightKg != null &&
         maintenanceStartWeightKg.isFinite &&
         maintenanceStartWeightKg > 0) {
       const caloriesPerKg = 100;
