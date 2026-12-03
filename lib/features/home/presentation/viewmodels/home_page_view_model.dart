@@ -25,7 +25,9 @@ class HomePageViewModel extends ChangeNotifier {
 
   FirebaseFirestore get firestore => _firestore ?? FirebaseFirestore.instance;
 
+  StreamSubscription<void>? _profileSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _mealSubscription;
+  bool _isDisposed = false;
 
   bool isLoading = false;
   String? error;
@@ -200,7 +202,7 @@ class HomePageViewModel extends ChangeNotifier {
 
   Future<void> loadHomeData() async {
     final user = firebaseAuth.currentUser;
-    if (user == null) return;
+    if (user == null || _isDisposed || isLoading) return;
 
     try {
       isLoading = true;
@@ -209,13 +211,36 @@ class HomePageViewModel extends ChangeNotifier {
 
       _loadSeasonalFoods();
 
-      await _loadUserProfile(user.uid);
+      await _profileSubscription?.cancel();
+      if (_isDisposed) return;
+
+      final userReference = firestore.collection('users').doc(user.uid);
+      final snapshot = await userReference.get();
+      if (_isDisposed) return;
+      await _applyUserProfile(snapshot);
+      if (_isDisposed) return;
+
+      _profileSubscription = userReference
+          .snapshots()
+          .asyncMap(_applyUserProfile)
+          .listen(
+            (_) {
+              if (_isDisposed) return;
+              error = null;
+              notifyListeners();
+            },
+            onError: (Object exception) {
+              if (_isDisposed) return;
+              error = exception.toString();
+              notifyListeners();
+            },
+          );
       _listenTodaySelectedMeals(user.uid);
     } catch (e) {
       error = e.toString();
     } finally {
       isLoading = false;
-      notifyListeners();
+      if (!_isDisposed) notifyListeners();
     }
   }
 
@@ -225,15 +250,13 @@ class HomePageViewModel extends ChangeNotifier {
     );
   }
 
-  Future<void> _loadUserProfile(String userId) async {
-    final userReference = firestore.collection('users').doc(userId);
-    final snapshot = await userReference.get();
+  Future<void> _applyUserProfile(
+    DocumentSnapshot<Map<String, dynamic>> snapshot,
+  ) async {
+    final data = snapshot.data();
+    if (_isDisposed || data == null) return;
 
-    if (!snapshot.exists || snapshot.data() == null) {
-      return;
-    }
-
-    final data = snapshot.data()!;
+    final userReference = snapshot.reference;
 
     fullName = _stringValue(data['fullName'], fallback: 'FitViora User');
 
@@ -297,6 +320,7 @@ class HomePageViewModel extends ChangeNotifier {
             data['maintaincestartweigh'],
           )
         : null;
+    if (_isDisposed) return;
 
     dailyCalorieGoal = _calculateDailyCalorieGoal(
       weightKg: weightKg,
@@ -308,12 +332,15 @@ class HomePageViewModel extends ChangeNotifier {
       goal: goal,
     );
 
-    await userReference.update({
+    final targets = {
       'dailyCalorieGoal': dailyCalorieGoal,
       'breakfastTargetCalories': breakfastTargetCalories,
       'lunchTargetCalories': lunchTargetCalories,
       'dinnerTargetCalories': dinnerTargetCalories,
-    });
+    };
+    if (targets.entries.any((target) => data[target.key] != target.value)) {
+      await userReference.update(targets);
+    }
   }
 
   Future<double?> _resolveMaintenanceStartWeight(
@@ -361,6 +388,7 @@ class HomePageViewModel extends ChangeNotifier {
         .snapshots()
         .listen(
           (snapshot) {
+            if (_isDisposed) return;
             _resetMealTotals();
 
             for (final doc in snapshot.docs) {
@@ -387,6 +415,7 @@ class HomePageViewModel extends ChangeNotifier {
             notifyListeners();
           },
           onError: (Object exception) {
+            if (_isDisposed) return;
             error = exception.toString();
             notifyListeners();
           },
@@ -519,6 +548,8 @@ class HomePageViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _isDisposed = true;
+    _profileSubscription?.cancel();
     _mealSubscription?.cancel();
     super.dispose();
   }
