@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
@@ -230,7 +229,7 @@ class MealPlanLlmClient {
 
   void _logFailure(_Model model, String details) {
     assert(() {
-      developer.log('${model.id}: $details', name: 'meal_plan_llm');
+      Zone.current.print('[MealPlan LLM] ${model.id}: $details');
       return true;
     }());
   }
