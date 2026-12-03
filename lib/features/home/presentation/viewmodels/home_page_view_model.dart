@@ -226,7 +226,8 @@ class HomePageViewModel extends ChangeNotifier {
   }
 
   Future<void> _loadUserProfile(String userId) async {
-    final snapshot = await firestore.collection('users').doc(userId).get();
+    final userReference = firestore.collection('users').doc(userId);
+    final snapshot = await userReference.get();
 
     if (!snapshot.exists || snapshot.data() == null) {
       return;
@@ -290,16 +291,16 @@ class HomePageViewModel extends ChangeNotifier {
     );
 
     final goal = _stringValue(data['goal'], fallback: 'Maintenance');
-    final maintenanceStartWeightValue = data['maintaincestartweigh'];
-
-    final double? maintenanceStartWeightKg =
-    maintenanceStartWeightValue == null
-        ? null
-        : _toDouble(maintenanceStartWeightValue);
+    final maintenanceStartWeightKg = _isMaintenanceGoal(goal)
+        ? await _resolveMaintenanceStartWeight(
+            userReference,
+            data['maintaincestartweigh'],
+          )
+        : null;
 
     dailyCalorieGoal = _calculateDailyCalorieGoal(
       weightKg: weightKg,
-      maintenanceStartWeightKg:maintenanceStartWeightKg,
+      maintenanceStartWeightKg: maintenanceStartWeightKg,
       heightCm: heightCm,
       age: age,
       gender: gender,
@@ -307,12 +308,39 @@ class HomePageViewModel extends ChangeNotifier {
       goal: goal,
     );
 
-    await firestore.collection('users').doc(userId).update({
+    await userReference.update({
       'dailyCalorieGoal': dailyCalorieGoal,
       'breakfastTargetCalories': breakfastTargetCalories,
       'lunchTargetCalories': lunchTargetCalories,
       'dinnerTargetCalories': dinnerTargetCalories,
     });
+  }
+
+  Future<double?> _resolveMaintenanceStartWeight(
+    DocumentReference<Map<String, dynamic>> userReference,
+    Object? savedWeight,
+  ) async {
+    final savedWeightKg = _toDouble(savedWeight);
+    if (savedWeightKg.isFinite && savedWeightKg > 0) return savedWeightKg;
+
+    try {
+      final records = await userReference
+          .collection('weight_records')
+          .orderBy('recordedAt')
+          .limit(1)
+          .get();
+      if (records.docs.isEmpty) return null;
+
+      final previousWeightKg = _toDouble(
+        records.docs.first.data()['previousWeightKg'],
+      );
+      return previousWeightKg.isFinite && previousWeightKg > 0
+          ? previousWeightKg
+          : null;
+    } on FirebaseException catch (error) {
+      debugPrint('Could not load the oldest weight record: ${error.code}');
+      return null;
+    }
   }
 
   void _listenTodaySelectedMeals(String userId) {
@@ -439,9 +467,7 @@ class HomePageViewModel extends ChangeNotifier {
       adjustment = bmi >= 30 ? -600 : -500;
     } else if (normalizedGoal.contains('gain')) {
       adjustment = 500;
-    } else if ((normalizedGoal == 'maintenance' ||
-        normalizedGoal == 'maintain' ||
-        normalizedGoal == 'maintenance plan') &&
+    } else if (_isMaintenanceGoal(normalizedGoal) &&
         maintenanceStartWeightKg != null &&
         maintenanceStartWeightKg.isFinite &&
         maintenanceStartWeightKg > 0) {
@@ -456,6 +482,12 @@ class HomePageViewModel extends ChangeNotifier {
     return (maintenanceCalories + adjustment).clamp(1200, 3500).round();
   }
 
+  static bool _isMaintenanceGoal(String goal) {
+    return switch (goal.trim().toLowerCase()) {
+      'maintenance' || 'maintain' || 'maintenance plan' => true,
+      _ => false,
+    };
+  }
 
   int _percentage(int mealCalories) {
     if (dailyCalorieGoal <= 0) return 0;
