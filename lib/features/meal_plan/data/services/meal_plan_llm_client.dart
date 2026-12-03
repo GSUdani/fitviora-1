@@ -23,6 +23,15 @@ class _ProviderException implements Exception {
   final String details;
 }
 
+class MealPlanLlmException implements Exception {
+  const MealPlanLlmException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class MealPlanLlmClient {
   MealPlanLlmClient._();
 
@@ -45,13 +54,19 @@ class MealPlanLlmClient {
     );
 
     if (attempts.isEmpty) {
-      throw StateError('Set GEMINI_API_KEY or GROQ_API_KEY to generate meals.');
+      throw const MealPlanLlmException(
+        'Set GEMINI_API_KEY or GROQ_API_KEY to generate a response.',
+      );
     }
 
     final elapsed = Stopwatch()..start();
+    final failures = <String>[];
     for (final model in attempts) {
       final remaining = _totalTimeout - elapsed.elapsed;
-      if (remaining <= Duration.zero) break;
+      if (remaining <= Duration.zero) {
+        failures.add('overall time limit reached');
+        break;
+      }
 
       final timeout = remaining < _attemptTimeout ? remaining : _attemptTimeout;
       try {
@@ -66,23 +81,30 @@ class MealPlanLlmClient {
         try {
           return parse(output);
         } on FormatException catch (error) {
+          failures.add('${model.id}: output did not pass validation');
           _logFailure(model, 'Output validation failed: ${error.message}');
         }
       } on TimeoutException {
+        failures.add('${model.id}: timed out');
         _logFailure(
           model,
           'Request timed out after ${timeout.inMilliseconds} ms',
         );
       } on http.ClientException {
+        failures.add('${model.id}: network error');
         _logFailure(model, 'Network request failed');
       } on _ProviderException catch (error) {
+        failures.add('${model.id}: HTTP ${error.statusCode}');
         _logFailure(model, 'HTTP ${error.statusCode}: ${error.details}');
       } on FormatException catch (error) {
+        failures.add('${model.id}: incomplete or unreadable response');
         _logFailure(model, 'Unusable provider response: ${error.message}');
       }
     }
 
-    throw Exception('Could not generate a response. Please try again.');
+    throw MealPlanLlmException(
+      'Could not generate a response. ${failures.join('. ')}.',
+    );
   }
 
   Future<String> _request({

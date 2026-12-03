@@ -732,28 +732,48 @@ class GeminiMealService {
     'items': items,
   };
 
-  Future<List<AiMealRecommendation>> generateMeals(MealPlanPrompt prompt) {
-    return MealPlanLlmClient.shared.generate(
-      geminiApiKey: apiKey,
-      groqApiKey: groqApiKey,
-      prompt: prompt.text,
-      maxOutputTokens: 9000,
-      responseSchema: _responseSchema,
-      parse: (text) => _parseMeals(text, prompt),
-    );
+  Future<List<AiMealRecommendation>> generateMeals(MealPlanPrompt prompt) async {
+    if (prompt.allowedBaseFoodIds.isEmpty ||
+        prompt.allowedComponentIds.length < 2) {
+      throw const MealPlanLlmException(
+        'There are too few matching food options to build a meal for these preferences.',
+      );
+    }
+
+    final recommendations = <String, AiMealRecommendation>{};
+    try {
+      return await MealPlanLlmClient.shared.generate(
+        geminiApiKey: apiKey,
+        groqApiKey: groqApiKey,
+        prompt: prompt.text,
+        maxOutputTokens: 9000,
+        responseSchema: _responseSchema,
+        parse: (text) {
+          _collectMeals(text, prompt, recommendations);
+          if (recommendations.length < prompt.mealCount) {
+            throw FormatException(
+              'Found ${recommendations.length} of ${prompt.mealCount} distinct valid meals so far',
+            );
+          }
+          return recommendations.values.toList(growable: false);
+        },
+      );
+    } on MealPlanLlmException {
+      if (recommendations.isEmpty) rethrow;
+      return recommendations.values.toList(growable: false);
+    }
   }
 
-  List<AiMealRecommendation> _parseMeals(
+  void _collectMeals(
     String responseText,
     MealPlanPrompt prompt,
+    Map<String, AiMealRecommendation> recommendations,
   ) {
     final decoded = jsonDecode(_removeMarkdownCodeBlock(responseText));
     if (decoded is! Map<String, dynamic> || decoded['meals'] is! List) {
       throw const FormatException('Expected a meals array');
     }
 
-    final recommendations = <AiMealRecommendation>[];
-    final combinations = <String>{};
     final meals = decoded['meals'] as List;
     for (final rawMeal in meals) {
       if (rawMeal is! Map<String, dynamic> || !_isValidMeal(rawMeal, prompt)) {
@@ -762,16 +782,9 @@ class GeminiMealService {
 
       final meal = AiMealRecommendation.fromJson(rawMeal);
       final sortedIds = meal.componentIds.toList()..sort();
-      if (combinations.add(jsonEncode(sortedIds))) {
-        recommendations.add(meal);
-        if (recommendations.length == prompt.mealCount) return recommendations;
-      }
+      recommendations.putIfAbsent(jsonEncode(sortedIds), () => meal);
+      if (recommendations.length == prompt.mealCount) return;
     }
-
-    throw FormatException(
-      'Expected ${prompt.mealCount} distinct valid meals, '
-      'found ${recommendations.length}',
-    );
   }
 
   bool _isValidMeal(Map<String, dynamic> meal, MealPlanPrompt prompt) {
