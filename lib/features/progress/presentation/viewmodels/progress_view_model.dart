@@ -687,6 +687,7 @@ bool get canChangeToMaintenance {
 
     batch.update(userReference, {
       'goal': 'Maintenance',
+      'maintaincestartweigh': _currentWeightKg,
       'updatedAt': FieldValue.serverTimestamp(),
     });
 
