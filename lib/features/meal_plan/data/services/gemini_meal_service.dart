@@ -657,6 +657,11 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../domain/entities/ai_meal_recommendation.dart';
+<<<<<<< Updated upstream
+=======
+import 'gemini_meal_prompt_builder.dart';
+import 'meal_plan_llm_client.dart';
+>>>>>>> Stashed changes
 
 class GeminiMealService {
   const GeminiMealService({
@@ -668,6 +673,7 @@ class GeminiMealService {
   static const String _liteModel = 'gemini-3.1-flash-lite';
   static const String _fallbackModel = 'gemini-3.6-flash';
 
+<<<<<<< Updated upstream
   Future<List<AiMealRecommendation>> generateMeals(
     String prompt,
   ) async {
@@ -914,6 +920,88 @@ class GeminiMealService {
     }
 
     return recommendations;
+=======
+  Future<List<AiMealRecommendation>> generateMeals(MealPlanPrompt prompt) {
+    return MealPlanLlmClient.shared.generate(
+      geminiApiKey: apiKey,
+      groqApiKey: groqApiKey,
+      prompt: prompt.text,
+      maxOutputTokens: 9000,
+      responseSchema: _responseSchema,
+      parse: (text) => _parseMeals(text, prompt),
+    );
+  }
+
+  List<AiMealRecommendation> _parseMeals(
+    String responseText,
+    MealPlanPrompt prompt,
+  ) {
+    final decoded = jsonDecode(_removeMarkdownCodeBlock(responseText));
+    if (decoded is! Map<String, dynamic> || decoded['meals'] is! List) {
+      throw const FormatException('Expected a meals array');
+    }
+
+    final recommendations = <AiMealRecommendation>[];
+    final combinations = <String>{};
+    final meals = decoded['meals'] as List;
+    for (final rawMeal in meals) {
+      if (rawMeal is! Map<String, dynamic> || !_isValidMeal(rawMeal, prompt)) {
+        continue;
+      }
+
+      final meal = AiMealRecommendation.fromJson(rawMeal);
+      final sortedIds = meal.componentIds.toList()..sort();
+      if (combinations.add(jsonEncode(sortedIds))) {
+        recommendations.add(meal);
+        if (recommendations.length == prompt.mealCount) return recommendations;
+      }
+    }
+
+    throw FormatException(
+      'Expected ${prompt.mealCount} distinct valid meals, '
+      'found ${recommendations.length}',
+    );
+  }
+
+  bool _isValidMeal(Map<String, dynamic> meal, MealPlanPrompt prompt) {
+    if (meal case {
+      'title': String title,
+      'description': String description,
+      'portionSize': String portionSize,
+      'totalCalories': num calories,
+      'proteinG': num protein,
+      'carbsG': num carbs,
+      'fatG': num fat,
+      'tags': List tags,
+      'baseFoodId': String baseFoodId,
+      'componentIds': List ids,
+    }) {
+      final uniqueIds = ids.toSet();
+      return [title, description, portionSize].every(_isUsableText) &&
+          tags.every((tag) => tag is String && _isUsableText(tag)) &&
+          calories.isFinite &&
+          calories > 0 &&
+          calories.round() >= prompt.minimumCalories &&
+          calories.round() <= prompt.maximumCalories &&
+          [
+            protein,
+            carbs,
+            fat,
+          ].every((value) => value.isFinite && value >= 0) &&
+          prompt.allowedBaseFoodIds.contains(baseFoodId) &&
+          uniqueIds.contains(baseFoodId) &&
+          uniqueIds.length == ids.length &&
+          uniqueIds.every(prompt.allowedComponentIds.contains) &&
+          uniqueIds.where(prompt.allowedBaseFoodIds.contains).length == 1;
+    }
+    return false;
+  }
+
+  bool _isUsableText(String value) {
+    final text = value.trim().toLowerCase();
+    return text.isNotEmpty &&
+        !{'invalid', 'n/a', 'null', 'undefined'}.contains(text);
+>>>>>>> Stashed changes
   }
 
   // ------------------------------------------------------------
