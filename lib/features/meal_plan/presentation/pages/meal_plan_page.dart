@@ -623,6 +623,7 @@ class _MealPlanPageState extends State<MealPlanPage> {
           const SelectedMealRepository(),
       geminiMealService: GeminiMealService(
         apiKey: dotenv.env['GEMINI_API_KEY'] ?? '',
+        groqApiKey: dotenv.env['GROQ_API_KEY'] ?? '',
       ),
     );
 

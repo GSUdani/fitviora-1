@@ -654,273 +654,84 @@
 
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import '../../domain/entities/ai_meal_recommendation.dart';
-<<<<<<< Updated upstream
-=======
 import 'gemini_meal_prompt_builder.dart';
 import 'meal_plan_llm_client.dart';
->>>>>>> Stashed changes
 
 class GeminiMealService {
-  const GeminiMealService({
-    required this.apiKey,
-  });
+  const GeminiMealService({required this.apiKey, this.groqApiKey = ''});
 
   final String apiKey;
+  final String groqApiKey;
 
-  static const String _liteModel = 'gemini-3.1-flash-lite';
-  static const String _fallbackModel = 'gemini-3.6-flash';
+  static const _string = {'type': 'string'};
+  static const _number = {'type': 'number'};
+  static const _integer = {'type': 'integer'};
+  static const _boolean = {'type': 'boolean'};
+  static const _strings = {'type': 'array', 'items': _string};
 
-<<<<<<< Updated upstream
-  Future<List<AiMealRecommendation>> generateMeals(
-    String prompt,
-  ) async {
-    if (apiKey.trim().isEmpty) {
-      throw Exception('Gemini API key is missing');
-    }
-
-    Exception? lastError;
-
-    // ------------------------------------------------------------
-    // Try main model
-    // ------------------------------------------------------------
-
-    for (var attempt = 1; attempt <= 5; attempt++) {
-      try {
-        return await _generateWithModel(
-          prompt: prompt,
-          model: _liteModel,
-        );
-      } catch (error) {
-        lastError = error is Exception
-            ? error
-            : Exception(error.toString());
-
-        if (attempt < 5) {
-          await Future.delayed(
-            Duration(seconds: attempt * 2),
-          );
-        }
-      }
-    }
-
-    // ------------------------------------------------------------
-    // Fallback model
-    // ------------------------------------------------------------
-
-    try {
-      return await _generateWithModel(
-        prompt: prompt,
-        model: _fallbackModel,
-      );
-    } catch (error) {
-      throw Exception(
-        'Gemini failed after 5 retries with $_liteModel '
-        'and one fallback attempt with $_fallbackModel. '
-        'Last error: $error. '
-        'Previous error: $lastError',
-      );
-    }
-  }
-
-  Future<List<AiMealRecommendation>> _generateWithModel({
-    required String prompt,
-    required String model,
-  }) async {
-    final uri = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/'
-      '$model:generateContent?key=$apiKey',
-    );
-
-    final response = await http.post(
-      uri,
-      headers: const {
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'contents': [
-          {
-            'parts': [
-              {
-                'text': prompt,
-              },
-            ],
-          },
-        ],
-        'generationConfig': {
-          'temperature': 0.3,
-          'topP': 0.8,
-          'maxOutputTokens': 9000,
-          'responseMimeType': 'application/json',
-        },
+  static final _responseSchema = _object({
+    'mealType': _string,
+    'targetCalories': _integer,
+    'mealCount': _integer,
+    'meals': _array(
+      _object({
+        'title': _string,
+        'description': _string,
+        'tags': _strings,
+        'portionSize': _string,
+        'totalCalories': _number,
+        'proteinG': _number,
+        'carbsG': _number,
+        'fatG': _number,
+        'baseFoodId': _string,
+        'componentIds': _strings,
+        'components': _array(
+          _object({
+            'id': _string,
+            'name': _string,
+            'mealRole': _string,
+            'baseServing': _string,
+            'servingMultiplier': _number,
+            'portion': _string,
+            'calories': _number,
+            'proteinG': _number,
+            'carbsG': _number,
+            'fatG': _number,
+          }),
+        ),
+        'baseFoodVerification': _object({
+          'baseFoodIdCopiedExactly': _boolean,
+          'baseFoodIdExistsInAllowedBaseFoodIds': _boolean,
+          'baseFoodIdExistsInComponentIds': _boolean,
+          'selectedComponentMealRole': _string,
+        }),
+        'calorieVerification': _object({
+          'targetCalories': _number,
+          'calculatedCalories': _number,
+          'differenceFromTarget': _number,
+          'withinAllowedRange': _boolean,
+        }),
+        'whyRecommended': _strings,
+        'weatherNote': _string,
+        'goalNote': _string,
+        'healthNote': _string,
       }),
-    );
+    ),
+  });
 
-    // ------------------------------------------------------------
-    // HTTP error
-    // ------------------------------------------------------------
+  static Map<String, Object> _object(Map<String, Object> properties) => {
+    'type': 'object',
+    'properties': properties,
+    'required': properties.keys.toList(),
+    'additionalProperties': false,
+  };
 
-    if (response.statusCode != 200) {
-      throw Exception(
-        'Gemini $model API failed with status '
-        '${response.statusCode}: ${response.body}',
-      );
-    }
+  static Map<String, Object> _array(Map<String, Object> items) => {
+    'type': 'array',
+    'items': items,
+  };
 
-    // ------------------------------------------------------------
-    // Parse Gemini API response
-    // ------------------------------------------------------------
-
-    final decodedResponse = jsonDecode(response.body);
-
-    if (decodedResponse is! Map<String, dynamic>) {
-      throw Exception(
-        'Gemini $model returned an invalid response object.',
-      );
-    }
-
-    final candidates = decodedResponse['candidates'];
-
-    if (candidates is! List || candidates.isEmpty) {
-      throw Exception(
-        'Gemini $model returned no candidates.',
-      );
-    }
-
-    final firstCandidate = candidates.first;
-
-    if (firstCandidate is! Map<String, dynamic>) {
-      throw Exception(
-        'Gemini $model returned an invalid candidate.',
-      );
-    }
-
-    final finishReason =
-        firstCandidate['finishReason']?.toString();
-
-    if (finishReason == 'MAX_TOKENS') {
-      throw Exception(
-        'Gemini $model response was cut because '
-        'the maximum token limit was reached.',
-      );
-    }
-
-    // ------------------------------------------------------------
-    // Get generated content
-    // ------------------------------------------------------------
-
-    final content = firstCandidate['content'];
-
-    if (content is! Map<String, dynamic>) {
-      throw Exception(
-        'Gemini $model returned invalid content.',
-      );
-    }
-
-    final parts = content['parts'];
-
-    if (parts is! List || parts.isEmpty) {
-      throw Exception(
-        'Gemini $model returned empty content.',
-      );
-    }
-
-    final firstPart = parts.first;
-
-    if (firstPart is! Map<String, dynamic>) {
-      throw Exception(
-        'Gemini $model returned an invalid content part.',
-      );
-    }
-
-    final responseText =
-        firstPart['text']?.toString().trim() ?? '';
-
-    if (responseText.isEmpty) {
-      throw Exception(
-        'Gemini $model response text is empty.',
-      );
-    }
-
-    // ------------------------------------------------------------
-    // Gemini should return JSON, but clean markdown just in case
-    // ------------------------------------------------------------
-
-    final cleanedText =
-        _removeMarkdownCodeBlock(responseText);
-
-    dynamic decodedMealsResponse;
-
-    try {
-      decodedMealsResponse =
-          jsonDecode(cleanedText);
-    } catch (error) {
-      throw Exception(
-        'Gemini $model returned invalid JSON: $error',
-      );
-    }
-
-    if (decodedMealsResponse
-        is! Map<String, dynamic>) {
-      throw Exception(
-        'Gemini $model did not return a valid JSON object.',
-      );
-    }
-
-    final mealsJson =
-        decodedMealsResponse['meals'];
-
-    if (mealsJson is! List) {
-      throw Exception(
-        'Gemini $model JSON does not contain '
-        'a valid meals array.',
-      );
-    }
-
-    // ------------------------------------------------------------
-    // Convert Gemini JSON → AiMealRecommendation
-    //
-    // IMPORTANT:
-    // We intentionally DO NOT correct baseFoodId here.
-    //
-    // MealPlanViewModel owns that responsibility because it has
-    // access to the real FoodComponent dataset.
-    // ------------------------------------------------------------
-
-    final recommendations =
-        <AiMealRecommendation>[];
-
-    for (final rawMeal in mealsJson.take(5)) {
-      if (rawMeal is! Map) {
-        continue;
-      }
-
-      try {
-        final mealJson =
-            Map<String, dynamic>.from(rawMeal);
-
-        recommendations.add(
-          AiMealRecommendation.fromJson(
-            mealJson,
-          ),
-        );
-      } catch (error) {
-        // Skip only the invalid individual meal.
-        continue;
-      }
-    }
-
-    if (recommendations.isEmpty) {
-      throw Exception(
-        'Gemini $model returned no valid '
-        'meal recommendations.',
-      );
-    }
-
-    return recommendations;
-=======
   Future<List<AiMealRecommendation>> generateMeals(MealPlanPrompt prompt) {
     return MealPlanLlmClient.shared.generate(
       geminiApiKey: apiKey,
@@ -1001,33 +812,17 @@ class GeminiMealService {
     final text = value.trim().toLowerCase();
     return text.isNotEmpty &&
         !{'invalid', 'n/a', 'null', 'undefined'}.contains(text);
->>>>>>> Stashed changes
   }
 
-  // ------------------------------------------------------------
-  // Gemini occasionally wraps JSON in ```json ... ```
-  // ------------------------------------------------------------
-
-  String _removeMarkdownCodeBlock(
-    String value,
-  ) {
+  String _removeMarkdownCodeBlock(String value) {
     var cleaned = value.trim();
-
     if (cleaned.startsWith('```')) {
       cleaned = cleaned.replaceFirst(
-        RegExp(
-          r'^```(?:json)?\s*',
-          caseSensitive: false,
-        ),
+        RegExp(r'^```(?:json)?\s*', caseSensitive: false),
         '',
       );
-
-      cleaned = cleaned.replaceFirst(
-        RegExp(r'\s*```$'),
-        '',
-      );
+      cleaned = cleaned.replaceFirst(RegExp(r'\s*```$'), '');
     }
-
     return cleaned.trim();
   }
 }
