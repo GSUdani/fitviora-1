@@ -181,7 +181,7 @@ import '../../data/repositories/selected_meal_repository.dart';
 import '../../data/repositories/user_meal_profile_repository.dart';
 import '../../data/services/food_component_filter_service.dart';
 import '../../data/services/gemini_meal_prompt_builder.dart';
-import '../../data/services/gemini_meal_service.dart';
+import '../../data/services/bedrock_meal_service.dart';
 import '../../domain/entities/ai_meal_recommendation.dart';
 import '../../domain/entities/food_component.dart';
 import '../../domain/entities/user_meal_profile.dart';
@@ -190,21 +190,21 @@ class MealPlanViewModel extends ChangeNotifier {
   MealPlanViewModel({
     required FoodComponentRepository repository,
     required UserMealProfileRepository userProfileRepository,
-    required GeminiMealService geminiMealService,
+    required BedrockMealService bedrockMealService,
     required SelectedMealRepository selectedMealRepository,
     FoodComponentFilterService filterService =
         const FoodComponentFilterService(),
     GeminiMealPromptBuilder promptBuilder = const GeminiMealPromptBuilder(),
   }) : _repository = repository,
        _userProfileRepository = userProfileRepository,
-       _geminiMealService = geminiMealService,
+       _bedrockMealService = bedrockMealService,
        _selectedMealRepository = selectedMealRepository,
        _filterService = filterService,
        _promptBuilder = promptBuilder;
 
   final FoodComponentRepository _repository;
   final UserMealProfileRepository _userProfileRepository;
-  final GeminiMealService _geminiMealService;
+  final BedrockMealService _bedrockMealService;
   final SelectedMealRepository _selectedMealRepository;
   final FoodComponentFilterService _filterService;
   final GeminiMealPromptBuilder _promptBuilder;
@@ -300,10 +300,10 @@ class MealPlanViewModel extends ChangeNotifier {
        * Generate raw meals from Gemini.
        */
       final generatedMeals =
-          await _geminiMealService.generateMeals(prompt);
+          await _bedrockMealService.generateMeals(prompt);
 
       /*
-       * Correct every Gemini baseFoodId before the UI receives the meals.
+       * Correct every Bedrock baseFoodId before the UI receives the meals.
        */
       _meals = generatedMeals
           .map(_correctMealBaseFoodId)
