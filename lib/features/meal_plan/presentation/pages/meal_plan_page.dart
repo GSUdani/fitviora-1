@@ -592,6 +592,7 @@ import '../../data/repositories/food_component_repository.dart';
 import '../../data/repositories/selected_meal_repository.dart';
 import '../../data/repositories/user_meal_profile_repository.dart';
 import '../../data/services/gemini_meal_service.dart';
+import '../../data/services/ollama_meal_service.dart';
 import '../viewmodels/meal_plan_view_model.dart';
 import '../widgets/meal_card.dart';
 import '../widgets/meal_type_tab.dart';
@@ -621,9 +622,8 @@ class _MealPlanPageState extends State<MealPlanPage> {
           const UserMealProfileRepository(),
       selectedMealRepository:
           const SelectedMealRepository(),
-      geminiMealService: GeminiMealService(
-        apiKey: dotenv.env['GEMINI_API_KEY'] ?? '',
-      ),
+      ollamaMealService: const OllamaMealService(),
+      
     );
 
     _viewModel.addListener(_onViewModelChanged);
