@@ -1,31 +1,45 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
+import 'dart:async';
 
-import 'package:fitviora/app/app.dart';
+import 'package:fitviora/app/routes/app_routes.dart';
+import 'package:fitviora/app/routes/route_generator.dart';
+import 'package:fitviora/features/auth/presentation/pages/welcome_page.dart';
+import 'package:fitviora/features/splash/presentation/pages/splash_page.dart';
+import 'package:fitviora/features/splash/presentation/viewmodels/splash_view_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:fitviora/main.dart';
+import 'package:provider/provider.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const FitVioraApp());
+  testWidgets('Splash opens the welcome screen when routing resolves', (
+    tester,
+  ) async {
+    final initialRoute = Completer<String>();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(
+      InheritedProvider<SplashViewModel>.value(
+        value: _SplashViewModelStub(initialRoute.future),
+        child: const MaterialApp(
+          initialRoute: AppRoutes.splash,
+          onGenerateRoute: RouteGenerator.generateRoute,
+        ),
+      ),
+    );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.byType(SplashPage), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    initialRoute.complete(AppRoutes.welcome);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(find.byType(SplashPage), findsNothing);
   });
+}
+
+class _SplashViewModelStub extends Fake implements SplashViewModel {
+  _SplashViewModelStub(this.initialRoute);
+
+  final Future<String> initialRoute;
+
+  @override
+  Future<String> resolveInitialRoute() => initialRoute;
 }

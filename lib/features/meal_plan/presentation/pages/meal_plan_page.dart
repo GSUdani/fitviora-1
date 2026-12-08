@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/services/cognito_auth_service.dart';
 import '../../data/repositories/food_component_repository.dart';
 import '../../data/repositories/selected_meal_repository.dart';
 import '../../data/repositories/user_meal_profile_repository.dart';
@@ -12,7 +13,6 @@ import '../widgets/meal_card.dart';
 import '../widgets/meal_type_tab.dart';
 import '../widgets/smart_portions_info_card.dart';
 import 'cooking_guide_page.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class MealPlanPage extends StatefulWidget {
   const MealPlanPage({super.key});
@@ -28,32 +28,25 @@ class _MealPlanPageState extends State<MealPlanPage> {
   late final MealPlanViewModel _viewModel;
 
 
-@override
-void initState() {
-  super.initState();
+  @override
+  void initState() {
+    super.initState();
+    const authService = CognitoAuthService();
+    final apiUrl = dotenv.maybeGet('BEDROCK_API_URL')?.trim();
 
-  const authService = CognitoAuthService();
+    _viewModel = MealPlanViewModel(
+      repository: const FoodComponentRepository(),
+      userProfileRepository: const UserMealProfileRepository(),
+      selectedMealRepository: const SelectedMealRepository(),
+      bedrockMealService: BedrockMealService(
+        accessTokenProvider: authService.getAccessToken,
+        apiUrl: apiUrl == null || apiUrl.isEmpty ? null : apiUrl,
+      ),
+    );
 
-  _viewModel = MealPlanViewModel(
-    repository: const FoodComponentRepository(),
-
-    userProfileRepository:
-        const UserMealProfileRepository(),
-
-    selectedMealRepository:
-        const SelectedMealRepository(),
-
-    bedrockMealService: BedrockMealService(
-      accessTokenProvider: authService.getAccessToken,
-    ),
-  );
-
-  _viewModel.addListener(_onViewModelChanged);
-
-  _viewModel.loadMeals(
-    mealType: selectedMealType,
-  );
-}
+    _viewModel.addListener(_onViewModelChanged);
+    _viewModel.loadMeals(mealType: selectedMealType);
+  }
 
   void _onViewModelChanged() {
     if (mounted) {

@@ -4,12 +4,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../../../../core/services/cognito_auth_service.dart';
 import '../../domain/entities/ai_meal_recommendation.dart';
 
 class BedrockMealService {
   const BedrockMealService({
     required this.accessTokenProvider,
-  });
+    String? apiUrl,
+  }) : _apiUrl = _buildApiUrl ?? apiUrl ?? _defaultApiUrl;
 
   // Cognito access token provider.
   final Future<String?> Function() accessTokenProvider;
@@ -18,11 +20,12 @@ class BedrockMealService {
   // Amazon Bedrock API configuration
   // ------------------------------------------------------------
 
-  static const String _apiUrl = String.fromEnvironment(
-    'BEDROCK_API_URL',
-    defaultValue:
-        'https://k80qeq9nh8.execute-api.us-east-1.amazonaws.com/generate-meals',
-  );
+  final String _apiUrl;
+  static const String? _buildApiUrl = bool.hasEnvironment('BEDROCK_API_URL')
+      ? String.fromEnvironment('BEDROCK_API_URL')
+      : null;
+  static const String _defaultApiUrl =
+      'https://k80qeq9nh8.execute-api.us-east-1.amazonaws.com/generate-meals';
 
   static const int _maxAttempts = 2;
 
@@ -115,16 +118,17 @@ Strict response rules:
 
     try {
       accessToken = await accessTokenProvider();
+    } on CognitoConfigurationException {
+      throw Exception('Meal recommendation sign-in is unavailable in this app.');
     } catch (_) {
       throw Exception(
-        'Unable to retrieve the authentication token. '
-        'Please sign in again.',
+        'Could not check your meal recommendation session. Please try again.',
       );
     }
 
     if (accessToken == null || accessToken.trim().isEmpty) {
       throw Exception(
-        'Authentication required. Please sign in.',
+        'Meal recommendations require an active Cognito session.',
       );
     }
 
