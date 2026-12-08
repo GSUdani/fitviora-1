@@ -1,4 +1,3 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -37,10 +36,6 @@ class _MealPlanPageState extends State<MealPlanPage> {
       userProfileRepository: const UserMealProfileRepository(),
       selectedMealRepository: const SelectedMealRepository(),
       bedrockMealService: BedrockMealService(
-        idTokenProvider: () async {
-          final user = FirebaseAuth.instance.currentUser;
-          return user == null ? null : await user.getIdToken();
-        },
         apiUrl: apiUrl == null || apiUrl.isEmpty ? null : apiUrl,
       ),
     );

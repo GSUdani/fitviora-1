@@ -7,12 +7,8 @@ import 'package:http/http.dart' as http;
 import '../../domain/entities/ai_meal_recommendation.dart';
 
 class BedrockMealService {
-  const BedrockMealService({
-    required this.idTokenProvider,
-    String? apiUrl,
-  }) : _apiUrl = _buildApiUrl ?? apiUrl ?? _defaultApiUrl;
-
-  final Future<String?> Function() idTokenProvider;
+  const BedrockMealService({String? apiUrl})
+    : _apiUrl = _buildApiUrl ?? apiUrl ?? _defaultApiUrl;
 
   // ------------------------------------------------------------
   // Amazon Bedrock API configuration
@@ -108,30 +104,6 @@ Strict response rules:
   }
 
   // ------------------------------------------------------------
-  // Retrieve Firebase ID token
-  // ------------------------------------------------------------
-
-  Future<String> _getIdToken() async {
-    String? idToken;
-
-    try {
-      idToken = await idTokenProvider();
-    } catch (_) {
-      throw Exception(
-        'Could not check your meal recommendation session. Please try again.',
-      );
-    }
-
-    if (idToken == null || idToken.trim().isEmpty) {
-      throw Exception(
-        'Sign in to FitViora to get meal recommendations.',
-      );
-    }
-
-    return idToken.trim();
-  }
-
-  // ------------------------------------------------------------
   // Send request to AWS API Gateway
   // ------------------------------------------------------------
 
@@ -146,11 +118,9 @@ Strict response rules:
       );
     }
 
-    final idToken = await _getIdToken();
-    final headers = <String, String>{
+    const headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      'Authorization': 'Bearer $idToken',
     };
 
     final client = http.Client();
@@ -189,14 +159,7 @@ $prompt
       );
     }
 
-    if (statusCode == 401) {
-      throw Exception(
-        'Authentication session is invalid or expired. '
-        'Please sign in again.',
-      );
-    }
-
-    if (statusCode == 403) {
+    if (statusCode == 401 || statusCode == 403) {
       throw Exception(
         'Access denied to the meal generation API.',
       );
