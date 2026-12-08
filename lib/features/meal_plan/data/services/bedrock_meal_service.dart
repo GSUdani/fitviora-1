@@ -186,8 +186,25 @@ $prompt
     }
 
     if (statusCode == 502) {
+      var requestId =
+          response.headers['x-request-id'] ??
+          response.headers['apigw-requestid'];
+      // On web, the server may expose its ID only in the JSON response.
+      if (requestId == null) {
+        try {
+          final body = jsonDecode(response.body);
+          if (body is Map && body['requestId'] is String) {
+            requestId = body['requestId'] as String;
+          }
+        } on FormatException {
+          // API Gateway can return a non-JSON error page.
+        }
+      }
+      final validRequestId =
+          requestId != null && RegExp(r'^[-a-zA-Z0-9_=]{1,80}$').hasMatch(requestId);
+      final reference = validRequestId ? ' Request ID: $requestId.' : '';
       throw Exception(
-        'AWS Lambda returned an invalid response.',
+        'The meal service could not return usable recommendations.$reference',
       );
     }
 

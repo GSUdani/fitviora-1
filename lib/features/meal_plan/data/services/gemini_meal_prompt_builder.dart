@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:math';
 
@@ -22,650 +21,90 @@ class GeminiMealPromptBuilder {
     required int targetCalories,
     int mealCount = 5,
   }) {
-    final limitedComponents = _pickPromptComponents(components);
-
-    final allowedComponentIds = limitedComponents
-        .map((component) => component.id)
-        .toList(growable: false);
-
-    final allowedBaseFoodIds = limitedComponents
-        .where(_isBaseComponent)
-        .map((component) => component.id)
-        .toList(growable: false);
-
-    final baseComponents = limitedComponents
-        .where(_isBaseComponent)
-        .map(
-          (component) => {
-            'id': component.id,
-            'name': component.name,
-            'mealRole': component.mealRole,
-            'imageFileName': '${component.id}.png',
-          },
-        )
-        .toList(growable: false);
-
     final minimumCalories = (targetCalories * 0.95).round();
     final maximumCalories = (targetCalories * 1.05).round();
+    final minimumComponents = mealType == 'Breakfast' ? 2 : 3;
 
-
-    final payload = {
-    'role': 'Sri Lankan nutrition-based meal planning system',
-
-    'objective': '''
-Generate exactly $mealCount complete and nutritionally balanced
-Sri Lankan $mealType meals.
-
-Use exclusively the food components provided in availableComponents.
-Create realistic Sri Lankan meal combinations based on the user's
-dietary preferences, nutritional requirements, health conditions,
-BMI, personal goal and environmental conditions.
-
-Every meal must satisfy the specified calorie range and follow
-the required JSON output structure exactly.
-''',
-
-    // -------------------------------------------------------
-    // 1. USER PROFILE
-    // -------------------------------------------------------
-
-    'userContext': {
-    'mealType': mealType,
-    'targetCalories': targetCalories,
-    'dietaryPreference': dietaryPreference,
-    'goal': goal,
-    'allergies': allergies,
-    'healthConditions': healthConditions,
-    'bmi': bmi,
-    'bmiCategory': bmiCategory,
-    'weatherCondition': weatherCondition,
-    'temperatureCelsius': temperatureCelsius,
-    'humidity': humidity,
-    },
-
-    // -------------------------------------------------------
-    // 2. CALORIE REQUIREMENTS
-    // -------------------------------------------------------
-
-    'calorieRequirements': {
-    'targetCalories': targetCalories,
-    'minimumAllowedCalories': minimumCalories,
-    'maximumAllowedCalories': maximumCalories,
-    'tolerancePercentage': 5,
-
-    'rules': [
-    'Every generated meal must contain between $minimumCalories and $maximumCalories kcal.',
-    'Never return a meal outside the permitted calorie range.',
-    'Use the nutrition values provided for each available food component.',
-    'Calculate scaled component calories using baseCalories multiplied by servingMultiplier.',
-    'Calculate totalCalories as the sum of all scaled component calories.',
-    'Calculate proteinG, carbsG and fatG using the same serving multipliers.',
-    'Adjust realistic serving quantities to achieve the calorie target.',
-    'Do not invent, estimate arbitrarily or modify the supplied base nutrition values.',
-    ],
-    },
-
-    // -------------------------------------------------------
-    // 3. AVAILABLE FOOD COMPONENTS AND IDENTIFIERS
-    // -------------------------------------------------------
-
-    'foodSelection': {
-    'allowedComponentIds': allowedComponentIds,
-    'allowedBaseFoodIds': allowedBaseFoodIds,
-
-    'baseComponents': baseComponents,
-
-    'rules': [
-    'Use only food components provided in availableComponents.',
-    'Never invent a food item or component ID.',
-    'Copy every component ID exactly as provided.',
-    'Do not modify spelling, underscores, quantities or suffixes in IDs.',
-    'Food IDs are permanent database identifiers and must never change.',
-    'Serving quantities must be represented through portion and servingMultiplier, never by changing an ID.',
-    'Every meal must contain exactly one component with mealRole Base.',
-    'Select the Base component from baseComponents.',
-    'Copy its exact ID into baseFoodId.',
-    'baseFoodId must be present in allowedBaseFoodIds.',
-    'The same Base ID must appear in componentIds and components.',
-    'Every componentIds value must exist in allowedComponentIds.',
-    'componentIds must contain exactly the IDs used in components.',
-    'Do not include duplicate component IDs.',
-    ],
-    },
-
-    // -------------------------------------------------------
-    // 4. BASE FOOD ID VALIDATION
-    // -------------------------------------------------------
-
-    'baseFoodIdRules': {
-    'required': true,
-    'selectionType': 'Exact ID selection from allowedBaseFoodIds',
-
-    'procedure': [
-    'Select one Base component from baseComponents.',
-    'Read the selected component id.',
-    'Copy the ID character-for-character without modification.',
-    'Assign that exact value to baseFoodId.',
-    'Add the same ID to componentIds.',
-    'Include the same Base component in components.',
-    'Confirm that the ID exists in allowedBaseFoodIds.',
-    ],
-
-    'invalidExamples': [
-    {
-    'invalid': 'string_hoppers',
-    'reason': 'Quantity suffix removed.',
-    'correctExample': 'string_hoppers_5pcs',
-    },
-    {
-    'invalid': 'hoppers',
-    'reason': 'Serving suffix removed.',
-    'correctExample': 'hoppers_1pc',
-    },
-    {
-    'invalid': 'kiribath',
-    'reason': 'Serving suffix removed.',
-    'correctExample': 'kiribath_100g',
-    },
-    {
-    'invalid': 'white rice',
-    'reason': 'Display name used instead of database ID.',
-    'correctExample': 'Use the exact ID from allowedBaseFoodIds.',
-    },
-    ],
-
-    'imageMapping': {
-    'directory': 'assets/images/Foods/',
-    'filenameFormat': '{baseFoodId}.png',
-    'instruction': 'Do not modify baseFoodId because it is used to locate the food image.',
-    },
-    },
-
-    // -------------------------------------------------------
-    // 5. MEAL COMPOSITION
-    // -------------------------------------------------------
-
-    'mealCompositionRules': {
-    'general': [
-    'Every meal must contain exactly one Base component.',
-    'Never recommend a Base component by itself.',
-    'Use culturally appropriate Sri Lankan food combinations.',
-    'Use bestWith relationships when available.',
-    'Avoid combinations listed in avoidWith.',
-    'Include appropriate accompaniments.',
-    'Do not add unavailable food components.',
-    ],
-
-    'lunchAndDinner': [
-    'Include at least 3 components.',
-    'Normally include one Base, one Protein or Curry, and one Vegetable or Side.',
-    'Provide a balanced and realistic Sri Lankan meal combination.',
-    ],
-
-    'breakfast': [
-    'Include at least 2 components.',
-    'Use suitable breakfast combinations.',
-    'Examples include kiribath with lunu miris, hoppers with dhal curry, string hoppers with dhal curry, roti with sambol, and bread with curry.',
-    'Only use these combinations when their components are available.',
-    ],
-    },
-
-    // -------------------------------------------------------
-    // 6. PERSONALIZATION AND HEALTH RULES
-    // -------------------------------------------------------
-
-    'personalizationRules': [
-    'Respect the user\'s dietaryPreference.',
-    'Exclude foods that contain listed allergens.',
-    'Consider all supplied healthConditions.',
-    'For diabetes, avoid components flagged as HighAddedSugar.',
-    'For hypertension, avoid components flagged as HighSodium.',
-    'Consider BMI and BMI category when selecting food combinations and portions.',
-    'For weight loss, prioritize balanced meals with appropriate portions.',
-    'For muscle gain, consider adequate protein and energy intake.',
-    'For maintenance, provide balanced meals appropriate to the calorie target.',
-    'Consider weatherCondition, temperatureCelsius and humidity when selecting suitable meals.',
-    'Do not make medical claims or promise health outcomes.',
-    ],
-
-    // -------------------------------------------------------
-    // 7. SERVING AND PORTION RULES
-    // -------------------------------------------------------
-
-    'servingRules': {
-    'minimumServingMultiplier': 0.25,
-    'maximumServingMultiplier': 6.0,
-
-    'instructions': [
-    'servingMultiplier represents the number of base servings used.',
-    '0.5 means half of the base serving.',
-    '1.0 means one base serving.',
-    '2.0 means two base servings.',
-    'The portion field must describe the actual scaled quantity.',
-    'The portion must agree with servingMultiplier.',
-    'Use realistic Sri Lankan serving quantities.',
-    'Scale calories, protein, carbohydrates and fat using the same servingMultiplier.',
-    'When additional calories are needed, preferably adjust Base and Protein portions.',
-    'Avoid increasing sambol or high-sodium sides excessively.',
-    'Never modify a component ID to represent a different serving quantity.',
-    ],
-    },
-
-    // -------------------------------------------------------
-    // 8. NUTRITION CALCULATION
-    // -------------------------------------------------------
-
-    'nutritionCalculationRules': [
-    'Each available component contains nutrition values for one base serving.',
-    'Calculate component calories as baseCalories multiplied by servingMultiplier.',
-    'Calculate component protein as baseProteinG multiplied by servingMultiplier.',
-    'Calculate component carbohydrates as baseCarbsG multiplied by servingMultiplier.',
-    'Calculate component fat as baseFatG multiplied by servingMultiplier.',
-    'The nutrition values returned for each component must represent its actual scaled portion.',
-    'Calculate totalCalories by summing all component calories.',
-    'Calculate proteinG by summing all component protein values.',
-    'Calculate carbsG by summing all component carbohydrate values.',
-    'Calculate fatG by summing all component fat values.',
-    'Do not independently invent meal-level nutritional totals.',
-    'Ensure totalCalories falls within the permitted calorie range.',
-    ],
-
-    // -------------------------------------------------------
-    // 9. GENERAL GENERATION REQUIREMENTS
-    // -------------------------------------------------------
-
-    'generationRules': [
-    'Generate exactly $mealCount meals.',
-    'The meals array must contain exactly $mealCount objects.',
-    'Each meal must be a complete and distinct meal recommendation.',
-    'Keep portionSize concise and under 70 characters.',
-    'Provide meaningful titles and descriptions.',
-    'Provide relevant tags.',
-    'Explain why each meal is recommended.',
-    'Provide weatherNote, goalNote and healthNote.',
-    'Use the nutrition information supplied in availableComponents.',
-    'Do not return incomplete meals.',
-    'Do not omit required fields.',
-    'Never return null for required fields.',
-    'Use the correct data type for every field.',
-    ],
-
-    // -------------------------------------------------------
-    // 10. REQUIRED JSON STRUCTURE
-    // -------------------------------------------------------
-
-    'requiredJsonOutput': {
-    'mealType': mealType,
-    'targetCalories': targetCalories,
-    'mealCount': mealCount,
-
-    'meals': List.generate(mealCount, (index) => {
-    'title': 'string',
-    'description': 'string',
-    'tags': ['string'],
-    'portionSize': 'short combined portion summary',
-
-    'totalCalories': targetCalories,
-    'proteinG': 0.0,
-    'carbsG': 0.0,
-    'fatG': 0.0,
-
-    'baseFoodId': 'EXACT_ID_FROM_allowedBaseFoodIds',
-
-    'componentIds': [
-    'EXACT_ID_FROM_allowedComponentIds',
-    ],
-
-    'components': [
-    {
-    'id': 'EXACT_ID_FROM_allowedComponentIds',
-    'name': 'Exact available component name',
-    'mealRole': 'Exact available component role',
-    'baseServing': 'Exact available base serving',
-    'servingMultiplier': 1.0,
-    'portion': 'Actual scaled portion',
-    'calories': 0.0,
-    'proteinG': 0.0,
-    'carbsG': 0.0,
-    'fatG': 0.0,
-    },
-    ],
-
-    'baseFoodVerification': {
-    'baseFoodIdCopiedExactly': true,
-    'baseFoodIdExistsInAllowedBaseFoodIds': true,
-    'baseFoodIdExistsInComponentIds': true,
-    'selectedComponentMealRole': 'Base',
-    },
-
-    'calorieVerification': {
-    'targetCalories': targetCalories,
-    'calculatedCalories': targetCalories,
-    'differenceFromTarget': 0,
-    'withinAllowedRange': true,
-    },
-
-    'whyRecommended': ['string'],
-    'weatherNote': 'string',
-    'goalNote': 'string',
-    'healthNote': 'string',
-    }),
-    },
-
-    // -------------------------------------------------------
-    // 11. FINAL VALIDATION
-    // -------------------------------------------------------
-
-    'finalValidationChecklist': [
-    'Generate exactly $mealCount complete meals.',
-    'Every meal must have exactly one Base component.',
-    'Every baseFoodId must exactly match an allowedBaseFoodIds value.',
-    'Every baseFoodId must identify a component with mealRole Base.',
-    'Every baseFoodId must also exist in componentIds.',
-    'Every componentIds value must exist in allowedComponentIds.',
-    'The componentIds list and components array must contain the same component IDs.',
-    'No component ID may be invented or modified.',
-    'Every meal must satisfy the calorie range of $minimumCalories to $maximumCalories kcal.',
-    'All component nutritional values must match their scaled portions.',
-    'All meal-level nutritional totals must equal the sum of their components.',
-    'All required fields must contain valid non-null values.',
-    'Return valid JSON only.',
-    ],
-
-    // -------------------------------------------------------
-    // 12. AVAILABLE FOOD DATABASE
-    // -------------------------------------------------------
-
-    'availableComponents': limitedComponents
-        .map(_componentToPromptJson)
-        .toList(growable: false),
-    };
-
-    return jsonEncode(payload);
-
-    // final payload = {
-    //   'task':
-    //   'Generate exactly $mealCount complete Sri Lankan $mealType meals '
-    //       'using only availableComponents. Adjust serving quantities so every '
-    //       'meal reaches the required calorie target. For every generated meal, '
-    //       'select exactly one Base component and copy its id exactly into '
-    //       'baseFoodId.',
-    //
-    //   'calorieTarget': {
-    //     'targetCalories': targetCalories,
-    //     'minimumAllowedCalories': minimumCalories,
-    //     'maximumAllowedCalories': maximumCalories,
-    //   },
-    //
-    //   /*
-    //    * Gemini must select baseFoodId only from this explicit whitelist.
-    //    * These values also match image filenames inside:
-    //    *
-    //    * assets/images/Foods/{baseFoodId}.png
-    //    */
-    //   'allowedBaseFoodIds': allowedBaseFoodIds,
-    //
-    //   /*
-    //    * This gives Gemini both the exact identifier and readable food name.
-    //    * It must copy the id without modifying it.
-    //    */
-    //   'baseComponents': baseComponents,
-    //
-    //   /*
-    //    * All component IDs that Gemini may use in componentIds.
-    //    */
-    //   'allowedComponentIds': allowedComponentIds,
-    //
-    //   'criticalBaseFoodIdRules': [
-    //     'Every meal MUST return exactly one baseFoodId.',
-    //     'baseFoodId is an enum value, not free text.',
-    //     'baseFoodId MUST be selected only from allowedBaseFoodIds.',
-    //     'Copy baseFoodId character-for-character from allowedBaseFoodIds.',
-    //     'Do not create a new baseFoodId.',
-    //     'Do not infer a baseFoodId from the food name.',
-    //     'Do not remove serving quantities such as 80g, 100g, 150g, 1pc, 5pcs, or 250g.',
-    //     'Do not shorten the identifier.',
-    //     'Do not translate the identifier.',
-    //     'Do not convert the identifier into a display name.',
-    //     'Do not remove underscores.',
-    //     'Do not add spaces.',
-    //     'Do not change singular or plural words.',
-    //     'Do not modify spelling.',
-    //     'The selected baseFoodId must identify a component whose mealRole is Base.',
-    //     'The selected baseFoodId must also appear inside componentIds.',
-    //     'The selected Base component must also appear inside the components array.',
-    //     'Before returning JSON, verify baseFoodId exactly equals one value from allowedBaseFoodIds.',
-    //     'A baseFoodId that is not present in allowedBaseFoodIds makes the entire meal invalid.',
-    //     'The Flutter application uses baseFoodId as an image filename.',
-    //     'The image path will be assets/images/Foods/{baseFoodId}.png.',
-    //   ],
-    //
-    //   'invalidBaseFoodIdExamples': [
-    //     {
-    //       'invalid': 'string_hoppers',
-    //       'reason':
-    //       'The quantity suffix was removed. Use the exact allowed id such as string_hoppers_5pcs.',
-    //     },
-    //     {
-    //       'invalid': 'hoppers',
-    //       'reason':
-    //       'The serving suffix was removed. Use the exact allowed id such as hoppers_1pc.',
-    //     },
-    //     {
-    //       'invalid': 'kiribath',
-    //       'reason':
-    //       'The serving suffix was removed. Use the exact allowed id such as kiribath_100g.',
-    //     },
-    //     {
-    //       'invalid': 'white rice',
-    //       'reason':
-    //       'Display names and spaces are not valid IDs. Copy the exact underscore-separated id.',
-    //     },
-    //   ],
-    //
-    //   'baseFoodIdSelectionProcedure': [
-    //     'Step 1: Select one object from baseComponents.',
-    //     'Step 2: Read its id field.',
-    //     'Step 3: Copy that id without any modification.',
-    //     'Step 4: Use the copied value as baseFoodId.',
-    //     'Step 5: Add the same exact id to componentIds.',
-    //     'Step 6: Add the same component to the components array.',
-    //     'Step 7: Verify that baseFoodId exists in allowedBaseFoodIds.',
-    //   ],
-    //
-    //   'criticalCalorieRules': [
-    //     'Every meal MUST contain between $minimumCalories and $maximumCalories kcal.',
-    //     'A meal below $minimumCalories kcal is invalid.',
-    //     'A meal above $maximumCalories kcal is invalid.',
-    //     'Increase or decrease servingMultiplier values until the meal falls inside the allowed calorie range.',
-    //     'Do not simply use one default serving of every component.',
-    //     'Use multiple servings or fractional servings when required.',
-    //     'Calculate each component calories as baseCalories multiplied by servingMultiplier.',
-    //     'Calculate totalCalories as the sum of all scaled component calories.',
-    //     'Calculate proteinG, carbsG, and fatG using the same serving multipliers.',
-    //     'Before returning JSON, verify every meal is inside the required calorie range.',
-    //     'Do not return a meal until its calculated calorie total satisfies the target range.',
-    //   ],
-    //
-    //   'rules': [
-    //     'Generate exactly $mealCount meals.',
-    //     'The meals array length must be exactly $mealCount.',
-    //     'Keep portionSize concise and under 70 characters.',
-    //     'Return valid JSON only.',
-    //     'Do not use markdown.',
-    //     'Do not include explanations outside the JSON object.',
-    //     'Do not invent foods.',
-    //     'Use only IDs from allowedComponentIds.',
-    //     'Every value inside componentIds must exactly match one value from allowedComponentIds.',
-    //     'Do not recommend a single food item as a complete meal.',
-    //     'Each meal must include portion sizes for every selected component.',
-    //     'Use the nutrition values supplied in availableComponents.',
-    //     'Consider goal, BMI, allergies, health conditions, and weather.',
-    //   ],
-    //
-    //   'servingRules': [
-    //     'servingMultiplier represents how many base servings are used.',
-    //     'servingMultiplier may range from 0.25 to 6.0.',
-    //     '0.5 means half a base serving.',
-    //     '1.0 means one base serving.',
-    //     '2.0 means two base servings.',
-    //     'The displayed portion must agree with servingMultiplier.',
-    //     'Scale calories, protein, carbohydrates, and fat using the same servingMultiplier.',
-    //     'Use realistic Sri Lankan meal portions.',
-    //     'When additional calories are needed, preferably increase the Base and Protein portions rather than adding excessive sambol or high-sodium sides.',
-    //   ],
-    //
-    //   'mealCompositionRules': [
-    //     'Lunch and Dinner must include at least 3 components.',
-    //     'Lunch and Dinner should normally include 1 Base, 1 Protein or Curry, and 1 Vegetable or Side.',
-    //     'Breakfast must include at least 2 components.',
-    //     'Every meal must contain exactly one component whose mealRole is Base.',
-    //     'The Base component must be selected from baseComponents.',
-    //     'Breakfast combinations may include kiribath with lunu miris, hoppers with dhal curry, string hoppers with dhal curry, roti with sambol, bread with curry, or similar available combinations.',
-    //     'Never output only rice, bread, roti, hoppers, string hoppers, pasta, noodles, or another Base component by itself.',
-    //     'Use bestWith relationships where available.',
-    //     'Avoid avoidWith relationships.',
-    //   ],
-    //   'IMPORTANT_ID_RULES': [
-    //     'Food ids are permanent database identifiers.',
-    //     'Food ids NEVER change.',
-    //     'Food ids NEVER depend on serving size.',
-    //     'Food ids NEVER depend on servingMultiplier.',
-    //     'Food ids MUST be copied exactly from availableComponents.',
-    //     'Do NOT generate a new id.',
-    //     'Do NOT change grams inside an id.',
-    //     'Do NOT replace 100g with 250g.',
-    //     'Do NOT replace 30g with 4pcs.',
-    //     'Do NOT replace 100g with 2pcs.',
-    //     'The serving amount belongs ONLY inside portion.',
-    //     'The servingMultiplier belongs ONLY inside servingMultiplier.',
-    //     'The id always remains exactly the same.',
-    //   ],
-    //
-    //   'userContext': {
-    //     'mealType': mealType,
-    //     'targetCalories': targetCalories,
-    //     'dietaryPreference': dietaryPreference,
-    //     'goal': goal,
-    //     'allergies': allergies,
-    //     'healthConditions': healthConditions,
-    //     'bmi': bmi,
-    //     'bmiCategory': bmiCategory,
-    //     'weatherCondition': weatherCondition,
-    //     'temperatureCelsius': temperatureCelsius,
-    //     'humidity': humidity,
-    //   },
-    //
-    //   'requiredJsonOutput': {
-    //     'mealType': mealType,
-    //     'targetCalories': targetCalories,
-    //     'mealCount': mealCount,
-    //     'meals': [
-    //       {
-    //         'title': 'string',
-    //         'description': 'string',
-    //         'tags': ['string'],
-    //         'portionSize': 'short combined portion summary',
-    //         'totalCalories': targetCalories,
-    //         'proteinG': 0,
-    //         'carbsG': 0,
-    //         'fatG': 0,
-    //
-    //         /*
-    //          * Gemini must replace this placeholder with one exact value
-    //          * copied from allowedBaseFoodIds.
-    //          */
-    //         'baseFoodId': 'COPY_EXACT_VALUE_FROM_allowedBaseFoodIds',
-    //
-    //         /*
-    //          * Keep all meal component IDs here because the cooking guide
-    //          * requires every component.
-    //          */
-    //         'componentIds': [
-    //           'exact component id copied from allowedComponentIds',
-    //         ],
-    //
-    //         'components': [
-    //           {
-    //             'id': 'exact component id copied from allowedComponentIds',
-    //             'name': 'string',
-    //             'mealRole': 'Base, Protein, Curry, Vegetable, or Side',
-    //             'baseServing': 'string',
-    //             'servingMultiplier': 1.0,
-    //             'portion': 'actual scaled portion',
-    //             'calories': 0,
-    //             'proteinG': 0,
-    //             'carbsG': 0,
-    //             'fatG': 0,
-    //           },
-    //         ],
-    //
-    //         'baseFoodVerification': {
-    //           'baseFoodIdCopiedExactly': true,
-    //           'baseFoodIdExistsInAllowedBaseFoodIds': true,
-    //           'baseFoodIdExistsInComponentIds': true,
-    //           'selectedComponentMealRole': 'Base',
-    //         },
-    //
-    //         'calorieVerification': {
-    //           'targetCalories': targetCalories,
-    //           'calculatedCalories': targetCalories,
-    //           'differenceFromTarget': 0,
-    //           'withinAllowedRange': true,
-    //         },
-    //
-    //         'whyRecommended': ['string'],
-    //         'weatherNote': 'string',
-    //         'goalNote': 'string',
-    //         'healthNote': 'string',
-    //       },
-    //     ],
-    //   },
-    //
-    //   'finalValidationChecklist': [
-    //     'The meals array contains exactly $mealCount meals.',
-    //     'Every meal has exactly one baseFoodId.',
-    //     'Every baseFoodId exactly matches one allowedBaseFoodIds value.',
-    //     'No baseFoodId has been shortened or renamed.',
-    //     'Every baseFoodId belongs to a Base component.',
-    //     'Every baseFoodId also exists in that meal componentIds.',
-    //     'Every componentIds value exists in allowedComponentIds.',
-    //     'Every meal calorie total is between $minimumCalories and $maximumCalories.',
-    //     'The response contains JSON only.',
-    //   ],
-    //
-    //   'availableComponents': limitedComponents
-    //       .map(_componentToPromptJson)
-    //       .toList(growable: false),
-    // };
-
-    return jsonEncode(payload);
-  }
-
-  Map<String, dynamic> _componentToPromptJson(FoodComponent component) {
-    return {
-      'id': component.id,
-      'name': component.name,
-      'mealRole': component.mealRole,
-      'category': component.category,
-      'baseServing': component.servingLabel,
-      'baseCalories': component.nutrition.caloriesKcal,
-      'baseProteinG': component.nutrition.proteinG,
-      'baseCarbsG': component.nutrition.carbsG,
-      'baseFatG': component.nutrition.fatG,
-      'flags': component.healthFlags,
-      'pairingRoles': component.pairingRoles,
-      'bestWith': component.llmHints['bestWith'] ?? [],
-      'avoidWith': component.llmHints['avoidWith'] ?? [],
-
-      /*
-       * This is informational for Gemini.
-       * It shows exactly how the component id maps to the image file.
-       */
-      'imageFileName': _isBaseComponent(component)
-          ? '${component.id}.png'
-          : null,
-    };
+    return jsonEncode({
+      'task': 'Generate $mealCount distinct Sri Lankan $mealType meals.',
+      'profile': {
+        'diet': dietaryPreference,
+        'goal': goal,
+        'allergies': allergies,
+        'healthConditions': healthConditions,
+        'bmi': bmi,
+        'bmiCategory': bmiCategory,
+        'weather': weatherCondition,
+        'temperatureC': temperatureCelsius,
+        'humidity': humidity,
+      },
+      'targetCalories': targetCalories,
+      'rules': [
+        'Use only foods below. Copy IDs exactly, including serving suffixes.',
+        'Use at least $minimumComponents distinct foods with exactly one Base. '
+            'Set baseFoodId to its ID and include it in componentIds.',
+        'Pair foods using bestWith and avoidWith. For lunch and dinner, '
+            'prefer a Base, Protein or Curry, and a Vegetable or Side.',
+        'Respect the diet and allergies. Avoid HighAddedSugar for diabetes '
+            'and HighSodium for hypertension. Consider the goal, BMI and weather.',
+        'Scale calories and macros by the same realistic serving multiplier '
+            'between 0.25 and 6. Prefer adjusting Base and Protein portions.',
+        'Sum scaled nutrition. Keep each meal within '
+            '$minimumCalories to $maximumCalories kcal.',
+        'Use short descriptions, tags and portion summaries. No medical claims.',
+        'Return compact JSON with only the top-level meals key. '
+            'Use the example structure below with $mealCount actual meals. '
+            'Do not include Markdown or repeat the input.',
+      ],
+      'outputExample': {
+        'meals': [
+          {
+            'title': 'short title',
+            'description': 'one short sentence',
+            'tags': ['tag'],
+            'portionSize': 'scaled portions',
+            'totalCalories': targetCalories,
+            'proteinG': 0,
+            'carbsG': 0,
+            'fatG': 0,
+            'baseFoodId': 'base ID',
+            'componentIds': ['food ID'],
+          },
+        ],
+      },
+      'foodColumns': [
+        'id',
+        'name',
+        'role',
+        'serving',
+        'kcal',
+        'proteinG',
+        'carbsG',
+        'fatG',
+        'healthFlags',
+        'allergens',
+        'bestWith',
+        'avoidWith',
+      ],
+      'foods': _pickPromptComponents(components)
+          .map(
+            (food) => [
+              food.id,
+              food.name,
+              food.mealRole,
+              food.servingLabel,
+              food.nutrition.caloriesKcal,
+              food.nutrition.proteinG,
+              food.nutrition.carbsG,
+              food.nutrition.fatG,
+              food.healthFlags,
+              food.allergenTags,
+              food.llmHints['bestWith'] ?? [],
+              food.llmHints['avoidWith'] ?? [],
+            ],
+          )
+          .toList(growable: false),
+    });
   }
 
   List<FoodComponent> _pickPromptComponents(List<FoodComponent> components) {
