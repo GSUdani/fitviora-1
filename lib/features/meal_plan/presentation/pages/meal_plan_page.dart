@@ -1,9 +1,8 @@
-
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import '../../../../core/constants/app_colors.dart';
-import '../../../../core/services/cognito_auth_service.dart';
 import '../../data/repositories/food_component_repository.dart';
 import '../../data/repositories/selected_meal_repository.dart';
 import '../../data/repositories/user_meal_profile_repository.dart';
@@ -31,7 +30,6 @@ class _MealPlanPageState extends State<MealPlanPage> {
   @override
   void initState() {
     super.initState();
-    const authService = CognitoAuthService();
     final apiUrl = dotenv.maybeGet('BEDROCK_API_URL')?.trim();
 
     _viewModel = MealPlanViewModel(
@@ -39,7 +37,10 @@ class _MealPlanPageState extends State<MealPlanPage> {
       userProfileRepository: const UserMealProfileRepository(),
       selectedMealRepository: const SelectedMealRepository(),
       bedrockMealService: BedrockMealService(
-        accessTokenProvider: authService.getAccessToken,
+        idTokenProvider: () async {
+          final user = FirebaseAuth.instance.currentUser;
+          return user == null ? null : await user.getIdToken();
+        },
         apiUrl: apiUrl == null || apiUrl.isEmpty ? null : apiUrl,
       ),
     );

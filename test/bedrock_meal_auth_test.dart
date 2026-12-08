@@ -1,39 +1,68 @@
-import 'package:fitviora/core/services/cognito_auth_service.dart';
 import 'package:fitviora/features/meal_plan/data/services/bedrock_meal_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
-  test('reports unavailable sign-in when Cognito is unconfigured', () async {
-    const auth = CognitoAuthService();
+  const prompt = 'Generate breakfast recommendations.';
+
+  test('sends the Firebase ID token as a bearer token', () async {
     final service = BedrockMealService(
-      accessTokenProvider: auth.getAccessToken,
+      idTokenProvider: () async => 'test-firebase-id-token',
+    );
+    final client = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.headers['authorization'], 'Bearer test-firebase-id-token');
+      expect(request.body, contains(prompt));
+      return http.Response('{"meals":[{"title":"Oatmeal"}]}', 200);
+    });
+
+    final meals = await http.runWithClient(
+      () => service.generateMeals(prompt),
+      () => client,
     );
 
-    await expectLater(
-      service.generateMeals('Generate breakfast recommendations.'),
-      throwsA(
-        predicate<Object>(
-          (error) =>
-              error.toString().contains('sign-in is unavailable in this app'),
-        ),
-      ),
-    );
+    expect(meals.single.title, 'Oatmeal');
   });
 
   test(
-    'requires a Cognito session when no access token is available',
+    'a missing ID token prompts sign-in without sending a request',
     () async {
-      final service = BedrockMealService(accessTokenProvider: () async => null);
+      final service = BedrockMealService(idTokenProvider: () async => null);
 
-      await expectLater(
-        service.generateMeals('Generate breakfast recommendations.'),
-        throwsA(
-          predicate<Object>(
-            (error) =>
-              error.toString().contains('require an active Cognito session'),
+      await http.runWithClient(
+        () => expectLater(
+          service.generateMeals(prompt),
+          throwsA(
+            isA<Exception>().having(
+              (error) => error.toString(),
+              'message',
+              contains('Sign in to FitViora'),
+            ),
           ),
         ),
+        () => fail('The meal API should not be called without an ID token.'),
       );
     },
   );
+
+  test('an ID token retrieval error prompts the user to try again', () async {
+    final service = BedrockMealService(
+      idTokenProvider: () async => throw StateError('Token unavailable'),
+    );
+
+    await http.runWithClient(
+      () => expectLater(
+        service.generateMeals(prompt),
+        throwsA(
+          isA<Exception>().having(
+            (error) => error.toString(),
+            'message',
+            contains('Please try again'),
+          ),
+        ),
+      ),
+      () => fail('The meal API should not be called if token retrieval fails.'),
+    );
+  });
 }

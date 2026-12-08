@@ -4,17 +4,15 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../../../../core/services/cognito_auth_service.dart';
 import '../../domain/entities/ai_meal_recommendation.dart';
 
 class BedrockMealService {
   const BedrockMealService({
-    required this.accessTokenProvider,
+    required this.idTokenProvider,
     String? apiUrl,
   }) : _apiUrl = _buildApiUrl ?? apiUrl ?? _defaultApiUrl;
 
-  // Cognito access token provider.
-  final Future<String?> Function() accessTokenProvider;
+  final Future<String?> Function() idTokenProvider;
 
   // ------------------------------------------------------------
   // Amazon Bedrock API configuration
@@ -110,29 +108,27 @@ Strict response rules:
   }
 
   // ------------------------------------------------------------
-  // Retrieve Cognito access token
+  // Retrieve Firebase ID token
   // ------------------------------------------------------------
 
-  Future<String> _getAccessToken() async {
-    String? accessToken;
+  Future<String> _getIdToken() async {
+    String? idToken;
 
     try {
-      accessToken = await accessTokenProvider();
-    } on CognitoConfigurationException {
-      throw Exception('Meal recommendation sign-in is unavailable in this app.');
+      idToken = await idTokenProvider();
     } catch (_) {
       throw Exception(
         'Could not check your meal recommendation session. Please try again.',
       );
     }
 
-    if (accessToken == null || accessToken.trim().isEmpty) {
+    if (idToken == null || idToken.trim().isEmpty) {
       throw Exception(
-        'Meal recommendations require an active Cognito session.',
+        'Sign in to FitViora to get meal recommendations.',
       );
     }
 
-    return accessToken.trim();
+    return idToken.trim();
   }
 
   // ------------------------------------------------------------
@@ -150,14 +146,11 @@ Strict response rules:
       );
     }
 
-    // Obtain the current Cognito access token.
-    final accessToken = await _getAccessToken();
-
-    // Authentication is mandatory.
+    final idToken = await _getIdToken();
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
-      'Authorization': 'Bearer $accessToken',
+      'Authorization': 'Bearer $idToken',
     };
 
     final client = http.Client();
